@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ĀTHA ICON — 3D Interactive Residences & Commercial Promenade</title>
+  <meta name="description" content="Explore ĀTHA ICON: 3 & 4 BHK luxurious apartments and 28 ground-floor shops across Wings A, B, and C with interactive scroll-driven 3D walkthrough and floor plans." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="dusk">
+  <!-- Scroll progress indicator -->
+  <div class="scroll-progress"><div id="scroll-progress-fill"></div></div>
+
+  <!-- Seamless full-screen WebGL 3D architectural canvas -->
+  <canvas id="scene-canvas"></canvas>
+  <div class="webgl-fallback"></div>
+
+  <!-- Minimalist luxury navigation overlay -->
+  <header class="site-header">
+    <a href="#" class="brand">
+      <div class="brand-mark">Ā</div>
+      <div class="brand-text">
+        <span class="brand-name">ĀTHA ICON</span>
+        <span class="brand-sub">Indulge in urban serenity</span>
+      </div>
+    </a>
+
+    <nav class="header-nav">
+      <a href="#residences">Residences</a>
+      <a href="#amenities">Amenities</a>
+      <a href="#specifications">Specifications</a>
+      <button class="nav-link-btn" id="btn-gallery">Brochure (12)</button>
+    </nav>
+
+    <div class="header-actions">
+      <div class="time-pills" role="group" aria-label="Lighting mode">
+        <button data-time-btn="day">Day</button>
+        <button data-time-btn="golden">Golden</button>
+        <button data-time-btn="dusk" class="active">Dusk</button>
+      </div>
+      <button class="btn-ghost-sm" id="btn-floor-studio">3D Floor Plans</button>
+      <button class="btn-gold-sm" id="btn-enquire">Private Viewing</button>
+    </div>
+  </header>
+
+  <!-- Live HUD readout -->
+  <div class="hud-top-left">
+    <span id="hud-mode-badge">SCROLL-DRIVEN WALKTHROUGH</span>
+    <span id="hud-chapter-label">Urban Serenity · Wings A, B &amp; C</span>
+  </div>
+
+  <!-- Vertical chapter jump dots -->
+  <div class="chapter-dots" id="chapter-dots" aria-label="Walkthrough chapters"></div>
+
+  <!-- Interactive Unit Info Card (visible inside 3D Floor Plan Studio) -->
+  <aside class="unit-info-card" id="unit-info-card"></aside>
+
+  <!-- Room dimension hover tooltip -->
+  <div id="room-tooltip" class="hidden"></div>
+
+  <!-- Optional 2D Brochure overlay inside Studio -->
+  <div id="plate-2d-overlay" class="plate-2d-overlay hidden">
+    <button class="btn-ghost-sm plate-close-btn" id="btn-close-2d">Close 2D Plate</button>
+    <img id="plate-2d-img" src="" alt="Official brochure floor plan plate" />
+  </div>
+
+  <!-- Floor highlight dock (exterior view) -->
+  <div class="floor-dock" id="floor-dock">
+    <label for="floor-slider">Floor Focus</label>
+    <input type="range" id="floor-slider" min="0" max="14" value="0" step="1" />
+    <span id="floor-readout">All 14 Floors</span>
+  </div>
+
+  <!-- Bottom-right 3D mode controls -->
+  <div class="orbit-controls-pill">
+    <button class="btn-ghost-sm" id="btn-orbit-toggle">Free Orbit 3D</button>
+    <button class="btn-ghost-sm" id="btn-reset-view">Reset</button>
+  </div>
+
+  <!-- Interactive 3D Floor Plan Studio selector dock -->
+  <div class="unit-bar" id="unit-bar">
+    <div id="unit-tabs"></div>
+    <button class="btn-ghost-sm active" id="btn-toggle-labels">Labels</button>
+    <button class="btn-ghost-sm" id="btn-top-plan">Top Plan</button>
+    <button class="btn-ghost-sm" id="btn-toggle-2d">2D Plate</button>
+    <button class="btn-gold-sm" id="btn-exit-studio">Exit to Tower</button>
+  </div>
+
+  <!-- Scroll-driven 3D storytelling track (8 choreographed chapters) -->
+  <section id="scrolly-track">
+    <div id="story-steps"></div>
+  </section>
+
+  <!-- Editorial Brochure Sections below the 3D Walkthrough -->
+  <main class="editorial-content">
+    <div class="stats-strip" id="hero-stats"></div>
+
+    <section class="section-block" id="residences">
+      <div class="section-header">
+        <div class="section-eyebrow">Interactive Floor Plan Collection</div>
+        <h2>3 &amp; 4 BHK Residences</h2>
+        <p>Every unit below is modeled directly from the official ĀTHA ICON brochure plates. Launch any plan in the interactive 3D dollhouse to orbit, inspect room dimensions, or compare with the original 2D plate.</p>
+      </div>
+      <div class="units-grid" id="units-grid"></div>
+    </section>
+
+    <section class="section-block" id="amenities">
+      <div class="section-header">
+        <div class="section-eyebrow">Lifestyle &amp; Community</div>
+        <h2>11 Curated Amenities</h2>
+        <p>Thoughtfully positioned across the ground-level common plot, landscape garden, multipurpose hall, and each wing's twin-elevator entrance foyer.</p>
+      </div>
+      <div class="amenities-grid" id="amenities-grid"></div>
+    </section>
+
+    <section class="section-block" id="specifications">
+      <div class="section-header">
+        <div class="section-eyebrow">Material Craftsmanship</div>
+        <h2>Architectural Specifications</h2>
+        <p>Verified construction details drawn directly from the project brochure across structure, finishes, doors, bathrooms, kitchen, flooring, terrace, and electrification.</p>
+      </div>
+      <div class="specs-grid" id="specs-grid"></div>
+    </section>
+
+    <section class="section-block" id="brochure-gallery">
+      <div class="section-header">
+        <div class="section-eyebrow">Original Reference Archive</div>
+        <h2>Official Brochure Plates</h2>
+        <p>Inspect all 12 upright, optimized brochure pages — cover art, exterior twilight elevation, site plans, unit layouts, amenities, and specifications.</p>
+      </div>
+      <div class="gallery-strip" id="gallery-strip"></div>
+    </section>
+
+    <footer class="site-footer">
+      <div><strong>ĀTHA ICON</strong> · 3 &amp; 4 BHK Luxurious Apartments &amp; Shops · <em>Indulge in urban serenity</em></div>
+      <div>Interactive 3D showcase powered by Three.js (zero paid plugins · Spline &amp; WordPress embed ready)</div>
+    </footer>
+  </main>
+
+  <!-- Brochure Gallery Lightbox Modal -->
+  <div id="gallery-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Brochure gallery">
+    <button class="modal-close-corner" id="gallery-close" aria-label="Close gallery">&times;</button>
+    <div class="gallery-stage">
+      <button class="gallery-nav-btn" id="gallery-prev" aria-label="Previous plate">&#8249;</button>
+      <img id="gallery-img" src="" alt="Brochure plate" />
+      <button class="gallery-nav-btn" id="gallery-next" aria-label="Next plate">&#8250;</button>
+    </div>
+    <div class="gallery-meta">
+      <span id="gallery-caption"></span>
+      <span id="gallery-counter"></span>
+    </div>
+    <div class="gallery-thumbs" id="gallery-thumbs"></div>
+  </div>
+
+  <!-- Private Viewing Enquiry Modal -->
+  <div id="enquiry-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Schedule a private viewing">
+    <div class="enquiry-panel">
+      <button class="modal-close-corner" id="enquiry-close" aria-label="Close modal" style="position:absolute;top:16px;right:16px;">&times;</button>
+      <div class="section-eyebrow">ĀTHA ICON</div>
+      <h3>Schedule a Private Viewing</h3>
+      <p>Select your preferred residence type to experience the floor plans and site walkthrough in person.</p>
+      <form id="enquiry-form">
+        <div class="form-row">
+          <label for="enq-name">Full Name</label>
+          <input id="enq-name" type="text" placeholder="Your name" required />
+        </div>
+        <div class="form-row">
+          <label for="enq-phone">Phone / Email</label>
+          <input id="enq-phone" type="text" placeholder="Contact details" required />
+        </div>
+        <div class="form-row">
+          <label for="enq-unit">Preferred Residence</label>
+          <select id="enq-unit">
+            <option>Wing A &amp; B — 4 BHK (1,455 sq.ft.)</option>
+            <option>Wing A &amp; B — 3 BHK (1,236 sq.ft.)</option>
+            <option>Wing A &amp; B — 3 BHK (1,213 sq.ft.)</option>
+            <option>Wing C — 3 BHK (1,222 sq.ft.)</option>
+            <option>Wing C — 3 BHK (1,174 sq.ft.)</option>
+            <option>Ground Floor Retail Shop (01–28)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="enq-msg">Notes (Optional)</label>
+          <textarea id="enq-msg" rows="2" placeholder="Preferred date, floor preference..."></textarea>
+        </div>
+        <button type="submit" class="btn-gold" style="width:100%;">Request Viewing</button>
+        <div class="enquiry-note">Local demo form — wire to Formspree, WordPress Contact Form 7, or your CRM endpoint when deploying.</div>
+      </form>
+      <div id="enquiry-success" class="hidden">
+        <h4 style="font-family:var(--serif);font-size:26px;color:var(--gold-bright);margin:8px 0;">Request Recorded</h4>
+        <p id="enq-confirm-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local UMD Three.js stack (works offline, on file://, Netlify, GitHub Pages & WordPress iframe) -->
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/exterior.js"></script>
+  <script src="js/floorplans.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
