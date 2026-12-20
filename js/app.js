@@ -75,12 +75,18 @@
   let pointerNDC = new THREE.Vector2(-10, -10);
   let galleryIdx = 0;
   let webglReady = false;
+  let lastFrameTime = performance.now();
+  let scrollTicking = false;
+  const editorialEl = document.querySelector(".editorial-content");
+  const isCoarseMobile =
+    window.innerWidth <= 768 ||
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
   function initThree() {
     try {
       renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: true,
+        antialias: !isCoarseMobile || window.devicePixelRatio < 2.5,
         powerPreference: "high-performance"
       });
     } catch (e) {
@@ -89,10 +95,10 @@
     }
 
     webglReady = true;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.5 : 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isCoarseMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -129,7 +135,8 @@
     sunLight = new THREE.DirectionalLight(0xffdfb0, 1.35);
     sunLight.position.set(-48, 62, 54);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = isCoarseMobile ? 1024 : 2048;
+    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     sunLight.shadow.camera.left = -64;
     sunLight.shadow.camera.right = 64;
     sunLight.shadow.camera.top = 64;
@@ -415,17 +422,19 @@
     const tanHalf = Math.tan(vFov / 2);
     const aspect = camera.aspect || 1.2;
     if (isTopPlanView) {
-      // Exact frustum fit leaving generous header + bottom-dock breathing margins!
-      const needH = bd * 1.54;
-      const needW = bw * 1.32;
+      // Exact frustum fit leaving generous header + bottom-dock margins (portrait & landscape safe!)
+      const isPortrait = aspect < 0.85;
+      const needH = bd * (isPortrait ? 1.56 : 1.54);
+      const needW = bw * (isPortrait ? 1.14 : 1.32);
       const distV = (needH / 2) / tanHalf;
       const distH = (needW / 2) / (tanHalf * aspect);
       const y = Math.max(distV, distH);
-      controls.target.set(0, 0, -0.3);
-      camera.position.set(0, y, -0.25);
+      controls.target.set(0, 0, isPortrait ? 0.1 : -0.3);
+      camera.position.set(0, y, isPortrait ? 0.15 : -0.25);
     } else {
       const maxDim = Math.max(bw, bd * 1.15);
-      const dist = Math.max((maxDim * 0.65) / tanHalf, 24);
+      const distFactor = aspect < 0.85 ? 0.92 : 0.65;
+      const dist = Math.max((maxDim * distFactor) / tanHalf, 24);
       controls.target.set(0, 0, 0);
       camera.position.set(dist * 0.34, dist * 0.72, dist * 0.66);
     }
@@ -475,12 +484,11 @@
   }
 
   /* ---------------- 7. RAYCAST ROOM PICKING IN 3D DOLLHOUSE ---------------- */
-  function onPointerMove(e) {
-    if (!webglReady || activeViewKind !== "unit") return;
+  function pickRoomAtClient(clientX, clientY) {
+    if (!webglReady || activeViewKind !== "unit") return null;
     const rect = canvas.getBoundingClientRect();
-    pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
+    pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
     const hits = raycaster.intersectObjects(activeUnitPickables, false);
     if (hoveredRoom && hoveredRoom.material) {
@@ -493,39 +501,55 @@
       hoveredRoom.material.emissive.setHex(0xc8a45c);
       hoveredRoom.material.emissiveIntensity = 0.28;
       roomTooltip.innerHTML = `<strong>${room.name}</strong><span>${room.dim}</span>`;
-      roomTooltip.style.left = Math.min(window.innerWidth - 200, e.clientX + 16) + "px";
-      roomTooltip.style.top = Math.max(70, e.clientY - 12) + "px";
+      const tx = Math.min(window.innerWidth - 190, Math.max(12, clientX + 12));
+      const ty = Math.min(window.innerHeight - 130, Math.max(96, clientY - 12));
+      roomTooltip.style.left = tx + "px";
+      roomTooltip.style.top = ty + "px";
       roomTooltip.classList.remove("hidden");
-      canvas.style.cursor = "pointer";
-    } else {
-      hoveredRoom = null;
-      roomTooltip.classList.add("hidden");
-      canvas.style.cursor = isFreeOrbit || isStudioMode ? "grab" : "default";
+      return room;
     }
+    hoveredRoom = null;
+    roomTooltip.classList.add("hidden");
+    return null;
   }
 
-  function onCanvasClick() {
-    if (activeViewKind === "unit" && hoveredRoom) {
-      const r = hoveredRoom.userData.room;
-      roomTooltip.innerHTML = `<strong>${r.name}</strong><span>${r.dim}</span>`;
-      roomTooltip.classList.remove("hidden");
-    }
+  function onPointerMove(e) {
+    if (e.pointerType === "touch") return; // keep touch orbit 60fps; tap selects room
+    if (!webglReady || activeViewKind !== "unit") return;
+    const hit = pickRoomAtClient(e.clientX, e.clientY);
+    canvas.style.cursor = hit ? "pointer" : (isFreeOrbit || isStudioMode ? "grab" : "default");
+  }
+
+  function onCanvasClick(e) {
+    if (!webglReady || activeViewKind !== "unit") return;
+    pickRoomAtClient(e.clientX, e.clientY);
   }
 
   /* ---------------- 8. RENDER LOOP & RESIZE ---------------- */
-  function animate() {
+  function animate(now) {
     requestAnimationFrame(animate);
-    if (!webglReady) return;
+    if (!webglReady || document.hidden) return;
+    const tNow = now || performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (tNow - lastFrameTime) / 1000));
+    lastFrameTime = tNow;
+
+    /* Save mobile GPU & battery when opaque editorial sections cover the canvas */
+    if (!isStudioMode && !isFreeOrbit && editorialEl) {
+      if (editorialEl.getBoundingClientRect().top <= -140) return;
+    }
+
     if (controls.enabled) {
       controls.update();
     } else {
-      camera.position.lerp(targetCamPos, 0.12);
-      controls.target.lerp(targetLookAt, 0.13);
+      const kPos = 1 - Math.exp(-7.5 * dt);
+      const kLook = 1 - Math.exp(-8.2 * dt);
+      camera.position.lerp(targetCamPos, kPos);
+      controls.target.lerp(targetLookAt, kLook);
       camera.lookAt(controls.target);
     }
     /* Gentle breathing shimmer on dusk warm bounce */
     if (currentTimeMode === "dusk" && activeViewKind === "complex") {
-      warmBounce.intensity = 1.05 + Math.sin(performance.now() * 0.0012) * 0.08;
+      warmBounce.intensity = 1.05 + Math.sin(tNow * 0.0012) * 0.08;
     }
     renderer.render(scene, camera);
   }
@@ -534,7 +558,10 @@
     if (!webglReady) return;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    const mobileNow = window.innerWidth <= 768;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.5 : 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (isStudioMode && isTopPlanView) frameActiveUnit(true);
   }
 
   /* ---------------- 9. POPULATE DYNAMIC HTML SECTIONS ---------------- */
@@ -752,7 +779,14 @@
 
   /* ---------------- 11. EVENT WIRING ---------------- */
   function bindEvents() {
-    window.addEventListener("scroll", updateFromScroll, { passive: true });
+    window.addEventListener("scroll", () => {
+      if (scrollTicking) return;
+      scrollTicking = true;
+      requestAnimationFrame(() => {
+        scrollTicking = false;
+        updateFromScroll();
+      });
+    }, { passive: true });
 
     document.querySelectorAll("[data-time-btn]").forEach((btn) => {
       btn.addEventListener("click", () => setTimeMode(btn.dataset.timeBtn));
