@@ -22,45 +22,53 @@ window.buildUnitDollhouse = function (unit, TEX) {
   const ox = -W / 2;
   const oz = -D / 2;
 
-  /* Shared Architectural PBR Materials */
-  const matPlinth = new THREE.MeshStandardMaterial({ color: 0x181d23, roughness: 0.58, metalness: 0.3 });
-  const matPlinthTrim = new THREE.MeshStandardMaterial({ color: 0xc9a864, roughness: 0.28, metalness: 0.82 });
-  const matWall = new THREE.MeshStandardMaterial({ color: 0xf4efe7, roughness: 0.78, metalness: 0.02 });
-  const matWallCap = new THREE.MeshStandardMaterial({ color: 0x2a3037, roughness: 0.52, metalness: 0.18 });
-  const matFrame = new THREE.MeshStandardMaterial({ color: 0x262b31, roughness: 0.38, metalness: 0.6 });
-  const matDoorWood = new THREE.MeshStandardMaterial({ color: 0x8f6741, roughness: 0.58, metalness: 0.06 });
-  const matWood = new THREE.MeshStandardMaterial({ color: 0x9c744c, roughness: 0.64, metalness: 0.05 });
-  const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x61472f, roughness: 0.62 });
-  const matFabricLight = new THREE.MeshStandardMaterial({ color: 0xebe5d9, roughness: 0.9 });
-  const matFabricTaupe = new THREE.MeshStandardMaterial({ color: 0x8c8274, roughness: 0.88 });
-  const matFabricSage = new THREE.MeshStandardMaterial({ color: 0x6d7d57, roughness: 0.86 });
-  const matRug = new THREE.MeshStandardMaterial({ color: 0xcdc4b4, roughness: 0.96 });
-  const matMarble = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.24, metalness: 0.08 });
-  const matGranite = new THREE.MeshStandardMaterial({ color: 0x383b3f, roughness: 0.32, metalness: 0.25 });
-  const matCeramic = new THREE.MeshStandardMaterial({ color: 0xf8f9f9, roughness: 0.22, metalness: 0.08 });
-  const matSteel = new THREE.MeshStandardMaterial({ color: 0xbac0c6, roughness: 0.28, metalness: 0.84 });
-  const matShaft = new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.78 });
-  const matGlass = new THREE.MeshStandardMaterial({
-    color: 0xaed0e4, transparent: true, opacity: 0.36,
-    roughness: 0.1, metalness: 0.45, side: THREE.DoubleSide
+  /* Cache shared PBR materials & CanvasTextures across all 5 units (built once!) */
+  const cache = window._ATHA_FP_CACHE || (window._ATHA_FP_CACHE = {
+    matPlinth: new THREE.MeshStandardMaterial({ color: 0x181d23, roughness: 0.58, metalness: 0.3 }),
+    matPlinthTrim: new THREE.MeshStandardMaterial({ color: 0xc9a864, roughness: 0.28, metalness: 0.82 }),
+    matWall: new THREE.MeshStandardMaterial({ color: 0xf4efe7, roughness: 0.78, metalness: 0.02 }),
+    matWallCap: new THREE.MeshStandardMaterial({ color: 0x2a3037, roughness: 0.52, metalness: 0.18 }),
+    matFrame: new THREE.MeshStandardMaterial({ color: 0x262b31, roughness: 0.38, metalness: 0.6 }),
+    matDoorWood: new THREE.MeshStandardMaterial({ color: 0x8f6741, roughness: 0.58, metalness: 0.06 }),
+    matWood: new THREE.MeshStandardMaterial({ color: 0x9c744c, roughness: 0.64, metalness: 0.05 }),
+    matWoodDark: new THREE.MeshStandardMaterial({ color: 0x61472f, roughness: 0.62 }),
+    matFabricLight: new THREE.MeshStandardMaterial({ color: 0xebe5d9, roughness: 0.9 }),
+    matFabricTaupe: new THREE.MeshStandardMaterial({ color: 0x8c8274, roughness: 0.88 }),
+    matFabricSage: new THREE.MeshStandardMaterial({ color: 0x6d7d57, roughness: 0.86 }),
+    matRug: new THREE.MeshStandardMaterial({ color: 0xcdc4b4, roughness: 0.96 }),
+    matMarble: new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.24, metalness: 0.08 }),
+    matGranite: new THREE.MeshStandardMaterial({ color: 0x383b3f, roughness: 0.32, metalness: 0.25 }),
+    matCeramic: new THREE.MeshStandardMaterial({ color: 0xf8f9f9, roughness: 0.22, metalness: 0.08 }),
+    matSteel: new THREE.MeshStandardMaterial({ color: 0xbac0c6, roughness: 0.28, metalness: 0.84 }),
+    matShaft: new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.78 }),
+    matGlass: new THREE.MeshStandardMaterial({
+      color: 0xaed0e4, transparent: true, opacity: 0.36,
+      roughness: 0.1, metalness: 0.45, side: THREE.DoubleSide
+    }),
+    matRailGlass: new THREE.MeshStandardMaterial({
+      color: 0xbcd6e6, transparent: true, opacity: 0.28,
+      roughness: 0.12, metalness: 0.4, side: THREE.DoubleSide
+    }),
+    matGreen: new THREE.MeshStandardMaterial({ color: 0x527236, roughness: 0.92 }),
+    matGreenLight: new THREE.MeshStandardMaterial({ color: 0x72964c, roughness: 0.88 }),
+    matPuja: new THREE.MeshStandardMaterial({
+      color: 0xdab872, emissive: 0xc99c42, emissiveIntensity: 0.42, roughness: 0.34, metalness: 0.48
+    }),
+    matArcLine: new THREE.LineBasicMaterial({ color: 0x9c8248, transparent: true, opacity: 0.58 }),
+    texLiving: TEX.createFloorTile("#ECE4D6", "rgba(135,123,106,0.28)", 3, 3),
+    texBed: TEX.createFloorTile("#E3D9C8", "rgba(126,114,96,0.26)", 2, 2),
+    texKitchen: TEX.createFloorTile("#DBD6CD", "rgba(108,105,100,0.32)", 2, 2),
+    texBath: TEX.createFloorTile("#C8CED2", "rgba(92,102,108,0.38)", 2, 2),
+    texDeck: TEX.createTeak()
   });
-  const matRailGlass = new THREE.MeshStandardMaterial({
-    color: 0xbcd6e6, transparent: true, opacity: 0.28,
-    roughness: 0.12, metalness: 0.4, side: THREE.DoubleSide
-  });
-  const matGreen = new THREE.MeshStandardMaterial({ color: 0x527236, roughness: 0.92 });
-  const matGreenLight = new THREE.MeshStandardMaterial({ color: 0x72964c, roughness: 0.88 });
-  const matPuja = new THREE.MeshStandardMaterial({
-    color: 0xdab872, emissive: 0xc99c42, emissiveIntensity: 0.42, roughness: 0.34, metalness: 0.48
-  });
-  const matArcLine = new THREE.LineBasicMaterial({ color: 0x9c8248, transparent: true, opacity: 0.58 });
 
-  /* Room Floor Tile Textures */
-  const texLiving = TEX.createFloorTile("#ECE4D6", "rgba(135,123,106,0.28)", 3, 3);
-  const texBed = TEX.createFloorTile("#E3D9C8", "rgba(126,114,96,0.26)", 2, 2);
-  const texKitchen = TEX.createFloorTile("#DBD6CD", "rgba(108,105,100,0.32)", 2, 2);
-  const texBath = TEX.createFloorTile("#C8CED2", "rgba(92,102,108,0.38)", 2, 2);
-  const texDeck = TEX.createTeak();
+  const {
+    matPlinth, matPlinthTrim, matWall, matWallCap, matFrame, matDoorWood,
+    matWood, matWoodDark, matFabricLight, matFabricTaupe, matFabricSage,
+    matRug, matMarble, matGranite, matCeramic, matSteel, matShaft,
+    matGlass, matRailGlass, matGreen, matGreenLight, matPuja, matArcLine,
+    texLiving, texBed, texKitchen, texBath, texDeck
+  } = cache;
 
   const floorKindMat = {
     living: () => new THREE.MeshStandardMaterial({ map: texLiving, roughness: 0.36, metalness: 0.05 }),

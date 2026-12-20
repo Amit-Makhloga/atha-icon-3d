@@ -23,24 +23,21 @@ window.ATHA_TEXTURES = (function () {
 
   /* Subtle double-coat mala plaster texture matching brochure ivory */
   function createPlaster() {
-    const c = makeCanvas(256, 256);
+    const c = makeCanvas(128, 128);
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#EAE4DA";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 4500; i++) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
-      const v = 220 + Math.floor(Math.random() * 28);
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 900; i++) {
+      const x = Math.random() * 128;
+      const y = Math.random() * 128;
+      const v = 220 + Math.floor(Math.random() * 26);
       ctx.fillStyle = `rgba(${v},${v - 5},${v - 12},0.16)`;
       ctx.fillRect(x, y, 2, 2);
     }
     ctx.strokeStyle = "rgba(180,170,155,0.18)";
     ctx.lineWidth = 1;
-    for (let y = 0; y < 256; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(256, y);
-      ctx.stroke();
+    for (let y = 0; y < 128; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
     }
     return configure(c, 2, 4, true);
   }
@@ -101,31 +98,21 @@ window.ATHA_TEXTURES = (function () {
 
   /* Asphalt road with subtle grain & lane markings */
   function createRoad() {
-    const c = makeCanvas(512, 256);
+    const c = makeCanvas(256, 128);
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#3A3E44";
-    ctx.fillRect(0, 0, 512, 256);
-    for (let i = 0; i < 6500; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 256;
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 1400; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 128;
       const v = 48 + Math.floor(Math.random() * 34);
       ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},0.35)`;
       ctx.fillRect(x, y, 2, 2);
     }
-    // subtle tire sheen
-    const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, "rgba(255,255,255,0.03)");
-    grad.addColorStop(0.25, "rgba(0,0,0,0.12)");
-    grad.addColorStop(0.5, "rgba(255,255,255,0.04)");
-    grad.addColorStop(0.75, "rgba(0,0,0,0.12)");
-    grad.addColorStop(1, "rgba(255,255,255,0.03)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 256);
-    // dashed lane center lines
     ctx.fillStyle = "rgba(232,216,178,0.48)";
-    for (let x = 10; x < 512; x += 64) {
-      ctx.fillRect(x, 60, 28, 3);
-      ctx.fillRect(x, 193, 28, 3);
+    for (let x = 6; x < 256; x += 32) {
+      ctx.fillRect(x, 30, 14, 2);
+      ctx.fillRect(x, 96, 14, 2);
     }
     return configure(c, 5, 1, true);
   }
@@ -151,23 +138,47 @@ window.ATHA_TEXTURES = (function () {
 
   /* Manicured garden turf */
   function createLawn() {
-    const c = makeCanvas(256, 256);
+    const c = makeCanvas(128, 128);
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#5F7642";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 4000; i++) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 900; i++) {
+      const x = Math.random() * 128;
+      const y = Math.random() * 128;
       const r = 74 + Math.floor(Math.random() * 34);
       const g = 104 + Math.floor(Math.random() * 38);
       const b = 50 + Math.floor(Math.random() * 24);
       ctx.fillStyle = `rgba(${r},${g},${b},0.42)`;
-      ctx.fillRect(x, y, 2, 3);
+      ctx.fillRect(x, y, 2, 2);
     }
-    // subtle lawn stripe
     ctx.fillStyle = "rgba(255,255,220,0.04)";
-    for (let x = 0; x < 256; x += 32) ctx.fillRect(x, 0, 16, 256);
+    for (let x = 0; x < 128; x += 16) ctx.fillRect(x, 0, 8, 128);
     return configure(c, 5, 5, true);
+  }
+
+  /* Baked aluminum sliding window texture with crisp dark mullions (replaces 504 3D mullion meshes!) */
+  function createWindowPane(bgHex, glowHex) {
+    const c = makeCanvas(256, 128);
+    const ctx = c.getContext("2d");
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, glowHex || bgHex);
+    g.addColorStop(0.65, bgHex);
+    g.addColorStop(1, "#222a32");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 128);
+    /* Crisp subtle curtain reflection */
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.fillRect(10, 0, 38, 128);
+    ctx.fillRect(148, 0, 28, 128);
+    /* Aluminum outer frame + 3 vertical mullions */
+    ctx.strokeStyle = "#22262b";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(2, 2, 252, 124);
+    ctx.fillStyle = "#22262b";
+    [64, 128, 192].forEach((mx) => ctx.fillRect(mx - 3, 0, 6, 128));
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
   }
 
   /* Vertical champagne/glass balcony railing alpha texture */
@@ -335,6 +346,7 @@ window.ATHA_TEXTURES = (function () {
     createRoad,
     createPavers,
     createLawn,
+    createWindowPane,
     createBalustrade,
     createShopfront,
     createMonumentSign,

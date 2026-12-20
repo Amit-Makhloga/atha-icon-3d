@@ -127,21 +127,24 @@ window.buildAthaExterior = function (TEX) {
     emissiveIntensity: 1.2
   });
 
-  /* Window lighting materials (varied intensities toggled by dusk/golden/day) */
+  /* Window lighting materials with baked dark aluminum mullions (cuts 504 draw calls!) */
   const winMaterials = [];
   const winPalettes = [
-    { c: 0x324250, e: 0xffcb78, i: 1.25 }, // warm living room lit
-    { c: 0x2d3d4a, e: 0xffb95c, i: 0.95 }, // cozy amber
-    { c: 0x3d4d5a, e: 0xffdca0, i: 0.55 }, // soft curtain glow
-    { c: 0x233340, e: 0x1f3347, i: 0.15 }  // quiet twilight sky reflection
+    { c: 0xffffff, e: 0xffcb78, i: 1.05, bg: "#3B4A57", glow: "#F2C679" }, // warm living room lit
+    { c: 0xffffff, e: 0xffb95c, i: 0.78, bg: "#32404D", glow: "#D9A862" }, // cozy amber
+    { c: 0xffffff, e: 0xffdca0, i: 0.45, bg: "#3F4E5C", glow: "#9FA9B2" }, // soft curtain glow
+    { c: 0xffffff, e: 0x1f3347, i: 0.14, bg: "#263644", glow: "#3A5268" }  // quiet twilight sky reflection
   ];
   winPalettes.forEach((p) => {
+    const wt = TEX.createWindowPane(p.bg, p.glow);
     const m = new THREE.MeshStandardMaterial({
       color: p.c,
+      map: wt,
       emissive: p.e,
+      emissiveMap: wt,
       emissiveIntensity: p.i,
       roughness: 0.18,
-      metalness: 0.65
+      metalness: 0.55
     });
     m.userData.duskIntensity = p.i;
     m.userData.baseColor = p.c;
@@ -149,7 +152,11 @@ window.buildAthaExterior = function (TEX) {
   });
 
   const shopMaterials = [];
-  const floorBands = []; // floor highlight refs { floor: 1..14, meshes: [] }
+  const floorBands = []; // floor highlight refs { floor: 1..14, mats: [] }
+  const floorSlabMats = []; // 1 shared material per floor level (instead of 42 cloned mats!)
+  for (let f = 1; f <= FLOORS; f++) {
+    floorSlabMats[f] = matSlabEdge.clone();
+  }
 
   /* -----------------------------------------------------------------------
      1. GROUND SITE, DUAL ROADS (18.00m Wide Road + TP Wide Road) & CURB
@@ -451,11 +458,12 @@ window.buildAthaExterior = function (TEX) {
   tpCanopy.castShadow = true;
   group.add(tpCanopy);
 
-  /* Front shops 07–28 illuminated storefronts */
+  /* Share 6 distinct shopfront materials instead of building 20 canvases & shaders! */
   const frontShopCount = 15;
   const shopW = 58 / frontShopCount;
-  for (let i = 0; i < frontShopCount; i++) {
-    const tex = TEX.createShopfront(shopLabels[i % shopLabels.length], shopAccents[i % shopAccents.length]);
+  const sharedShopPool = [];
+  for (let s = 0; s < 6; s++) {
+    const tex = TEX.createShopfront(shopLabels[s], shopAccents[s % shopAccents.length]);
     const sm = new THREE.MeshStandardMaterial({
       map: tex,
       emissiveMap: tex,
@@ -466,24 +474,18 @@ window.buildAthaExterior = function (TEX) {
     });
     sm.userData.duskIntensity = 0.72;
     shopMaterials.push(sm);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(shopW - 0.28, PODIUM_H - 0.65), sm);
+    sharedShopPool.push(sm);
+  }
+  const geoFrontShop = new THREE.PlaneGeometry(shopW - 0.28, PODIUM_H - 0.65);
+  for (let i = 0; i < frontShopCount; i++) {
+    const panel = new THREE.Mesh(geoFrontShop, sharedShopPool[i % sharedShopPool.length]);
     panel.position.set(-26 + (i + 0.5) * shopW, (PODIUM_H - 0.5) / 2 + 0.12, 10.58);
     group.add(panel);
   }
   /* Side TP Wide Road shops 01–05 */
+  const geoSideShop = new THREE.PlaneGeometry(4.3, PODIUM_H - 0.65);
   for (let i = 0; i < 5; i++) {
-    const tex = TEX.createShopfront(shopLabels[(i + 5) % shopLabels.length], shopAccents[(i + 2) % shopAccents.length]);
-    const sm = new THREE.MeshStandardMaterial({
-      map: tex,
-      emissiveMap: tex,
-      emissive: 0xffd28c,
-      emissiveIntensity: 0.68,
-      roughness: 0.28,
-      metalness: 0.22
-    });
-    sm.userData.duskIntensity = 0.68;
-    shopMaterials.push(sm);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(4.3, PODIUM_H - 0.65), sm);
+    const panel = new THREE.Mesh(geoSideShop, sharedShopPool[(i + 2) % sharedShopPool.length]);
     panel.rotation.y = -Math.PI / 2;
     panel.position.set(-33.82, (PODIUM_H - 0.5) / 2 + 0.12, -10.5 + i * 4.6);
     group.add(panel);
@@ -603,16 +605,23 @@ window.buildAthaExterior = function (TEX) {
       tGroup.add(centerPier);
     }
 
-    /* Build each residential floor (1..14) with protruding angled balcony bands */
+    /* Shared reusable geometries per tower (cuts ~900 duplicate GPU buffers!) */
     const bayTotalW = w - shearW * 2 - (numBays === 2 ? 2.1 : 0);
     const bayW = bayTotalW / numBays;
+    const geoSlab = new THREE.BoxGeometry(w + 0.25, 0.36, d + 1.15);
+    const geoSoffit = new THREE.BoxGeometry(bayW + 0.15, 0.14, 1.85);
+    const geoLip = new THREE.BoxGeometry(bayW + 0.25, 0.42, 0.38);
+    const geoRail = new THREE.PlaneGeometry(bayW + 0.1, 1.02);
+    const geoWinPane = new THREE.PlaneGeometry(bayW - 0.65, FLOOR_H - 0.72);
+    const geoPlanter = new THREE.BoxGeometry(bayW * 0.28, 0.34, 0.42);
+    const geoSlitWin = new THREE.PlaneGeometry(1.15, 1.85);
 
     for (let f = 1; f <= FLOORS; f++) {
       const yBase = PODIUM_H + (f - 1) * FLOOR_H;
-      const slabMat = matSlabEdge.clone();
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.36, d + 1.15), slabMat);
+      const slabMat = floorSlabMats[f];
+      const slab = new THREE.Mesh(geoSlab, slabMat);
       slab.position.set(0, yBase + 0.18, 0.22);
-      slab.castShadow = true;
+      slab.castShadow = false;
       slab.receiveShadow = true;
       tGroup.add(slab);
       registerFloorMesh(f, slab);
@@ -628,62 +637,36 @@ window.buildAthaExterior = function (TEX) {
           const zEdge = dirZ * (d / 2 + 0.65);
 
           /* Warm teak balcony soffit ceiling */
-          const soffit = new THREE.Mesh(
-            new THREE.BoxGeometry(bayW + 0.15, 0.14, 1.85),
-            matTeak
-          );
+          const soffit = new THREE.Mesh(geoSoffit, matTeak);
           soffit.position.set(bx, yBase + FLOOR_H - 0.1, dirZ * (d / 2 - 0.05));
           tGroup.add(soffit);
 
           /* Chamfered projecting slab fascia */
-          const lip = new THREE.Mesh(
-            new THREE.BoxGeometry(bayW + 0.25, 0.42, 0.38),
-            slabMat
-          );
+          const lip = new THREE.Mesh(geoLip, slabMat);
           lip.position.set(bx, yBase + 0.21, zEdge + dirZ * (opts.chamferOffset || 0.28) * (b === 0 ? 1 : 0.4));
           lip.rotation.y = dirZ * (b === 0 ? -0.05 : 0.05);
-          lip.castShadow = true;
           tGroup.add(lip);
 
           /* Vertical champagne-gold balustrade railing */
-          const rail = new THREE.Mesh(
-            new THREE.PlaneGeometry(bayW + 0.1, 1.02),
-            matRail
-          );
+          const rail = new THREE.Mesh(geoRail, matRail);
           rail.position.set(bx, yBase + 0.88, zEdge + dirZ * (opts.chamferOffset || 0.28) * (b === 0 ? 1 : 0.4));
           rail.rotation.y = dirZ * (b === 0 ? -0.05 : 0.05);
           tGroup.add(rail);
 
-          /* Sliding aluminum window + randomized glowing interior */
+          /* Sliding aluminum window with baked crisp mullions & warm interior */
           const winPick = ((f * 7 + b * 3 + opts.seed + (dirZ > 0 ? 1 : 4)) % 11);
           const winMat = winPick < 4 ? winMaterials[0]
             : winPick < 7 ? winMaterials[1]
               : winPick < 9 ? winMaterials[2]
                 : winMaterials[3];
-          const winPane = new THREE.Mesh(
-            new THREE.PlaneGeometry(bayW - 0.65, FLOOR_H - 0.72),
-            winMat
-          );
+          const winPane = new THREE.Mesh(geoWinPane, winMat);
           winPane.position.set(bx, yBase + 1.48, dirZ * (d / 2 - 0.74));
           if (dirZ < 0) winPane.rotation.y = Math.PI;
           tGroup.add(winPane);
 
-          /* Crisp window mullion bars */
-          for (let m = -1; m <= 1; m++) {
-            const mull = new THREE.Mesh(
-              new THREE.BoxGeometry(0.11, FLOOR_H - 0.65, 0.14),
-              matDarkFrame
-            );
-            mull.position.set(bx + m * (bayW * 0.26), yBase + 1.48, dirZ * (d / 2 - 0.7));
-            tGroup.add(mull);
-          }
-
           /* Alternating balcony planter greenery accents */
           if ((f + b + opts.seed) % 3 === 0) {
-            const planter = new THREE.Mesh(
-              new THREE.BoxGeometry(bayW * 0.28, 0.34, 0.42),
-              matFoliageLight
-            );
+            const planter = new THREE.Mesh(geoPlanter, matFoliageLight);
             planter.position.set(bx + (b === 0 ? -bayW * 0.28 : bayW * 0.28), yBase + 0.56, zEdge - dirZ * 0.1);
             tGroup.add(planter);
           }
@@ -691,17 +674,15 @@ window.buildAthaExterior = function (TEX) {
       }
 
       /* Side facade recessed slit windows on shear walls (matches side elevation!) */
-      if (f % 1 === 0) {
-        [-1, 1].forEach((side) => {
-          [-d * 0.24, d * 0.22].forEach((wz, wi) => {
-            const wm = ((f + wi + opts.seed) % 3 === 0) ? winMaterials[1] : winMaterials[3];
-            const sw = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.85), wm);
-            sw.rotation.y = side * Math.PI / 2;
-            sw.position.set(side * (w / 2 + 0.02), yBase + 1.55, wz);
-            tGroup.add(sw);
-          });
+      [-1, 1].forEach((side) => {
+        [-d * 0.24, d * 0.22].forEach((wz, wi) => {
+          const wm = ((f + wi + opts.seed) % 3 === 0) ? winMaterials[1] : winMaterials[3];
+          const sw = new THREE.Mesh(geoSlitWin, wm);
+          sw.rotation.y = side * Math.PI / 2;
+          sw.position.set(side * (w / 2 + 0.02), yBase + 1.55, wz);
+          tGroup.add(sw);
         });
-      }
+      });
     }
 
     /* Rooftop parapet + china-mosaic terrace + dual elevator penthouse cores */

@@ -77,6 +77,14 @@
   let webglReady = false;
   let lastFrameTime = performance.now();
   let scrollTicking = false;
+  let needsRender = true;
+  let scrollTarget = 0;
+  let scrollCurrent = 0;
+  let trackTop = 0;
+  let trackScrollable = 1;
+  let inEditorialCached = false;
+  let storyStepEls = [];
+  let chapterDotEls = [];
   const editorialEl = document.querySelector(".editorial-content");
   const isCoarseMobile =
     window.innerWidth <= 768 ||
@@ -98,6 +106,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.5 : 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.type = isCoarseMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -158,23 +167,29 @@
     complexApi = window.buildAthaExterior(TEX);
     scene.add(complexApi.group);
 
-    /* Build Unit Dollhouse Stage Group (hidden until unit chapter or Floor Studio) */
+    /* Build Unit Dollhouse Stage Group (LAZY-BUILT on first open for instant startup!) */
     unitStageGroup = new THREE.Group();
     unitStageGroup.visible = false;
     scene.add(unitStageGroup);
 
-    DATA.units.forEach((u) => {
-      const built = window.buildUnitDollhouse(u, TEX);
-      built.group.visible = false;
-      unitStageGroup.add(built.group);
-      builtUnits[u.id] = built;
-    });
-
     setTimeMode("dusk");
+    renderer.shadowMap.needsUpdate = true;
     window.addEventListener("resize", onResize);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("click", onCanvasClick);
     animate();
+  }
+
+  function ensureUnitBuilt(unitId) {
+    if (builtUnits[unitId]) return builtUnits[unitId];
+    const u = DATA.units.find((x) => x.id === unitId);
+    if (!u) return null;
+    const built = window.buildUnitDollhouse(u, TEX);
+    built.group.visible = false;
+    if (built.setLabelsVisible) built.setLabelsVisible(labelsVisible);
+    unitStageGroup.add(built.group);
+    builtUnits[unitId] = built;
+    return built;
   }
 
   /* ---------------- 3. LIGHTING / TIME-OF-DAY PRESETS ---------------- */
@@ -228,6 +243,8 @@
     }
 
     complexApi.setTimeMode(mode);
+    renderer.shadowMap.needsUpdate = true;
+    needsRender = true;
     document.querySelectorAll("[data-time-btn]").forEach((b) => {
       b.classList.toggle("active", b.dataset.timeBtn === mode);
     });
@@ -237,6 +254,7 @@
   function showUnitInScene(unitId) {
     if (!webglReady) return;
     if (activeUnitId === unitId && activeViewKind === "unit") return;
+    ensureUnitBuilt(unitId);
     activeUnitId = unitId;
     activeViewKind = "unit";
     complexApi.group.visible = false;
@@ -250,6 +268,8 @@
     activeUnitPickables = builtUnits[unitId] ? builtUnits[unitId].pickables : [];
     hoveredRoom = null;
     roomTooltip.classList.add("hidden");
+    renderer.shadowMap.needsUpdate = true;
+    needsRender = true;
 
     const unit = DATA.units.find((u) => u.id === unitId);
     if (unit) {
@@ -280,6 +300,8 @@
     scene.background = null;
     roomTooltip.classList.add("hidden");
     warmBounce.position.set(0, 10, 22);
+    renderer.shadowMap.needsUpdate = true;
+    needsRender = true;
     setTimeMode(currentTimeMode);
   }
 
@@ -299,49 +321,59 @@
   function lerp(a, b, t) { return a + (b - a) * t; }
   function smoothstep(t) { return t * t * (3 - 2 * t); }
 
+  function measureTrack() {
+    if (!scrollyTrack) return;
+    trackTop = scrollyTrack.offsetTop;
+    trackScrollable = Math.max(1, scrollyTrack.offsetHeight - window.innerHeight);
+  }
+
   function updateFromScroll() {
     if (isStudioMode) return;
-    const trackRect = scrollyTrack.getBoundingClientRect();
-    const scrollable = Math.max(1, scrollyTrack.offsetHeight - window.innerHeight);
-    const scrolled = Math.min(Math.max(0, -trackRect.top), scrollable);
-    currentScrollProgress = scrolled / scrollable;
+    const scrolled = Math.min(Math.max(0, window.scrollY - trackTop), trackScrollable);
+    scrollTarget = scrolled / trackScrollable;
+    needsRender = true;
+  }
 
+  function applyScrollProgress(p) {
+    currentScrollProgress = p;
     if (progressFill) {
-      progressFill.style.width = (currentScrollProgress * 100).toFixed(2) + "%";
+      progressFill.style.transform = `scaleX(${p.toFixed(4)})`;
     }
 
     const chapters = DATA.chapters;
     let i0 = 0;
     for (let i = 0; i < chapters.length - 1; i++) {
-      if (currentScrollProgress >= chapters[i].scrollAt) i0 = i;
+      if (p >= chapters[i].scrollAt) i0 = i;
     }
     const i1 = Math.min(i0 + 1, chapters.length - 1);
     const c0 = chapters[i0];
     const c1 = chapters[i1];
     const span = Math.max(0.001, c1.scrollAt - c0.scrollAt);
-    const localT = smoothstep(Math.min(1, Math.max(0, (currentScrollProgress - c0.scrollAt) / span)));
+    const localT = smoothstep(Math.min(1, Math.max(0, (p - c0.scrollAt) / span)));
 
     /* Nearest active chapter for UI badge & dots */
     let nearest = i0;
-    if (Math.abs(currentScrollProgress - c1.scrollAt) < Math.abs(currentScrollProgress - c0.scrollAt)) {
+    if (Math.abs(p - c1.scrollAt) < Math.abs(p - c0.scrollAt)) {
       nearest = i1;
     }
     if (nearest !== activeChapterIdx) {
       activeChapterIdx = nearest;
       const ch = chapters[nearest];
       hudChapterLabel.textContent = ch.eyebrow;
-      document.querySelectorAll(".chapter-dot").forEach((d, idx) => {
-        d.classList.toggle("active", idx === nearest);
-      });
+      for (let idx = 0; idx < chapterDotEls.length; idx++) {
+        chapterDotEls[idx].classList.toggle("active", idx === nearest);
+      }
     }
 
-    /* Update visible overlay card opacity cleanly */
-    document.querySelectorAll(".story-step").forEach((el, idx) => {
-      const ch = chapters[idx];
-      const dist = Math.abs(currentScrollProgress - ch.scrollAt);
+    /* Update visible overlay card opacity using cached NodeList (zero DOM queries!) */
+    for (let idx = 0; idx < storyStepEls.length; idx++) {
+      const dist = Math.abs(p - chapters[idx].scrollAt);
       const vis = dist < 0.11;
-      el.classList.toggle("in-view", vis);
-    });
+      const el = storyStepEls[idx];
+      if (vis !== el.classList.contains("in-view")) {
+        el.classList.toggle("in-view", vis);
+      }
+    }
 
     /* Switch complex <-> dollhouse smoothly based on nearest active chapter */
     const activeCh = chapters[nearest];
@@ -370,9 +402,13 @@
       }
     }
 
-    /* Detect when user scrolls past the 3D walkthrough into editorial sections */
-    const inEditorial = trackRect.bottom <= window.innerHeight * 0.65;
-    document.body.classList.toggle("in-editorial", inEditorial && !isStudioMode && !isFreeOrbit);
+    /* Detect when user scrolls past the 3D walkthrough into editorial sections (no reflow!) */
+    const scrollBottomPast = window.scrollY - (trackTop + trackScrollable);
+    const inEditorial = scrollBottomPast >= window.innerHeight * 0.35;
+    if (inEditorial !== inEditorialCached) {
+      inEditorialCached = inEditorial;
+      document.body.classList.toggle("in-editorial", inEditorial && !isStudioMode && !isFreeOrbit);
+    }
 
     /* Show subtle floor dock only when complex is visible inside walkthrough */
     const inComplexRange = !inEditorial && activeCh.mode === "complex";
@@ -409,8 +445,9 @@
   }
 
   function frameActiveUnit(topDown) {
-    const built = builtUnits[activeUnitId];
+    const built = ensureUnitBuilt(activeUnitId);
     if (!built || !camera || !controls) return;
+    needsRender = true;
     const bw = built.width || 16;
     const bd = built.depth || 12;
     isTopPlanView = Boolean(topDown);
@@ -508,10 +545,12 @@
       roomTooltip.style.left = tx + "px";
       roomTooltip.style.top = ty + "px";
       roomTooltip.classList.remove("hidden");
+      needsRender = true;
       return room;
     }
     hoveredRoom = null;
     roomTooltip.classList.add("hidden");
+    needsRender = true;
     return null;
   }
 
@@ -535,34 +574,56 @@
     const dt = Math.min(0.05, Math.max(0.001, (tNow - lastFrameTime) / 1000));
     lastFrameTime = tNow;
 
-    /* Save mobile GPU & battery when opaque editorial sections cover the canvas */
-    if (!isStudioMode && !isFreeOrbit && editorialEl) {
-      if (editorialEl.getBoundingClientRect().top <= -140) return;
+    /* Silky exponential inertia on scroll progress (0 layout thrash, GPU-only scaleX!) */
+    if (!isStudioMode) {
+      const sDiff = scrollTarget - scrollCurrent;
+      if (Math.abs(sDiff) > 0.00025) {
+        scrollCurrent += sDiff * (1 - Math.exp(-11 * dt));
+        applyScrollProgress(scrollCurrent);
+        needsRender = true;
+      } else if (scrollCurrent !== scrollTarget) {
+        scrollCurrent = scrollTarget;
+        applyScrollProgress(scrollCurrent);
+      }
+    }
+
+    /* Skip GPU rendering completely when opaque editorial section covers the canvas */
+    if (!isStudioMode && !isFreeOrbit && (window.scrollY > trackTop + trackScrollable + window.innerHeight * 0.95)) {
+      return;
     }
 
     if (controls.enabled) {
       controls.update();
-    } else {
-      const kPos = 1 - Math.exp(-7.5 * dt);
-      const kLook = 1 - Math.exp(-8.2 * dt);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const pDist = camera.position.distanceToSquared(targetCamPos);
+    const tDist = controls.target.distanceToSquared(targetLookAt);
+    if (pDist > 0.0004 || tDist > 0.0004) {
+      const kPos = 1 - Math.exp(-9.0 * dt);
+      const kLook = 1 - Math.exp(-9.5 * dt);
       camera.position.lerp(targetCamPos, kPos);
       controls.target.lerp(targetLookAt, kLook);
       camera.lookAt(controls.target);
+      needsRender = true;
     }
-    /* Gentle breathing shimmer on dusk warm bounce */
-    if (currentTimeMode === "dusk" && activeViewKind === "complex") {
-      warmBounce.intensity = 1.05 + Math.sin(tNow * 0.0012) * 0.08;
+
+    if (needsRender) {
+      renderer.render(scene, camera);
+      needsRender = false;
     }
-    renderer.render(scene, camera);
   }
 
   function onResize() {
     if (!webglReady) return;
+    measureTrack();
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     const mobileNow = window.innerWidth <= 768;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.5 : 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    needsRender = true;
     if (isStudioMode && isTopPlanView) frameActiveUnit(true);
   }
 
@@ -626,6 +687,10 @@
       `;
     }).join("");
 
+    /* Cache NodeLists after populating UI (zero querySelectorAll on scroll!) */
+    chapterDotEls = Array.from(chapterDotsWrap.querySelectorAll(".chapter-dot"));
+    storyStepEls = Array.from(overlayWrap.querySelectorAll(".story-step"));
+    measureTrack();
     overlayWrap.querySelectorAll("[data-open-studio]").forEach((b) => {
       b.addEventListener("click", () => enterFloorStudio(b.dataset.openStudio));
     });
@@ -662,7 +727,7 @@
       unitsGrid.innerHTML = DATA.units.map((u) => `
         <div class="unit-card">
           <div class="unit-card-img-wrap">
-            <img src="${u.brochureImage}" alt="${u.wing} ${u.type}" loading="lazy" />
+            <img src="${u.brochureImage}" alt="${u.wing} ${u.type}" loading="lazy" decoding="async" />
             <span class="unit-badge">${u.wing}</span>
           </div>
           <div class="unit-card-body">
@@ -724,7 +789,7 @@
     if (galleryStrip) {
       galleryStrip.innerHTML = DATA.gallery.map((g, idx) => `
         <button class="gallery-preview-card" data-open-gallery="${idx}">
-          <img src="${g.src}" alt="${g.title}" loading="lazy" />
+          <img src="${g.src}" alt="${g.title}" loading="lazy" decoding="async" />
           <div class="gallery-preview-cap">
             <strong>${g.title}</strong>
             <span>${g.caption}</span>
@@ -840,6 +905,7 @@
         floorReadout.textContent = `Highlight: ${label}`;
         if (complexApi) complexApi.highlightFloor(val);
       }
+      needsRender = true;
     });
 
     btnToggle2D.addEventListener("click", () => {
@@ -857,6 +923,7 @@
       Object.values(builtUnits).forEach((b) => {
         if (b.setLabelsVisible) b.setLabelsVisible(labelsVisible);
       });
+      needsRender = true;
     });
 
     document.getElementById("gallery-close").addEventListener("click", closeGallery);
@@ -900,5 +967,8 @@
   populateUI();
   initThree();
   bindEvents();
+  measureTrack();
   updateFromScroll();
+  scrollCurrent = scrollTarget;
+  applyScrollProgress(scrollCurrent);
 })();
