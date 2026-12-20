@@ -1083,9 +1083,9 @@ body[data-theme="day"] .editorial-content {
   /* Crisp 2-tier mobile header — zero overflow down to 360px */
   .site-header {
     height: auto;
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
     flex-wrap: wrap;
-    gap: 8px 10px;
+    gap: 8px 8px;
     background: rgba(11, 16, 22, 0.78);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid rgba(201, 168, 100, 0.16);
@@ -1100,14 +1100,15 @@ body[data-theme="day"] .editorial-content {
   .header-actions {
     width: 100%;
     justify-content: space-between;
-    gap: 6px;
+    gap: 4px;
   }
-  .time-pills button { padding: 5px 8px; font-size: 10px; }
+  .time-pills { padding: 2px; }
+  .time-pills button { padding: 4px 6.5px; font-size: 9.5px; letter-spacing: 0.03em; }
   .header-actions .btn-ghost-sm,
   .header-actions .btn-gold-sm {
-    padding: 7px 10px;
-    font-size: 9.5px;
-    letter-spacing: 0.05em;
+    padding: 6px 8px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
   }
 
   /* Compact non-overlapping HUD & story cards */

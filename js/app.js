@@ -425,16 +425,18 @@
       // Exact frustum fit leaving generous header + bottom-dock margins (portrait & landscape safe!)
       const isPortrait = aspect < 0.85;
       const needH = bd * (isPortrait ? 1.56 : 1.54);
-      const needW = bw * (isPortrait ? 1.14 : 1.32);
+      const needW = bw * (isPortrait ? 1.18 : 1.32);
       const distV = (needH / 2) / tanHalf;
       const distH = (needW / 2) / (tanHalf * aspect);
       const y = Math.max(distV, distH);
+      controls.maxDistance = Math.max(95, y * 1.6);
       controls.target.set(0, 0, isPortrait ? 0.1 : -0.3);
       camera.position.set(0, y, isPortrait ? 0.15 : -0.25);
     } else {
       const maxDim = Math.max(bw, bd * 1.15);
       const distFactor = aspect < 0.85 ? 0.92 : 0.65;
       const dist = Math.max((maxDim * distFactor) / tanHalf, 24);
+      controls.maxDistance = Math.max(95, dist * 2.0);
       controls.target.set(0, 0, 0);
       camera.position.set(dist * 0.34, dist * 0.72, dist * 0.66);
     }
